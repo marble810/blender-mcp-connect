@@ -51,7 +51,18 @@ jobs:
       - name: Fetch upstream
         run: |
           git remote add upstream "$UPSTREAM_URL"
-          git fetch upstream main
+          for attempt in 1 2 3 4 5; do
+            if git fetch upstream main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Failed to fetch upstream after 5 attempts"
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "::warning::upstream fetch failed (attempt ${attempt}/5); retrying in ${delay}s"
+            sleep "$delay"
+          done
           git fetch origin main
 
       - name: Update upstream-main mirror
