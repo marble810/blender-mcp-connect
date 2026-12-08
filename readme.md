@@ -72,7 +72,7 @@ If you are using an AI coding agent (Claude Code, Cursor, Codex, etc.) to set up
 <summary>CLI installation (optional / scriptable)</summary>
 
 ```bash
-blender --background --factory-startup --online-mode \
+blender --background --online-mode \
   --command extension install-file blender_mcp_connect_0.1.0.zip --repo user_default --enable
 ```
 
@@ -258,7 +258,7 @@ MCP Client  ⇐ MCP/stdio (or HTTP) ⇒  blender-mcp-connect  ⇐ Authenticated 
 <summary>命令行安装（可选 / 适合脚本化部署）</summary>
 
 ```bash
-blender --background --factory-startup --online-mode \
+blender --background --online-mode \
   --command extension install-file blender_mcp_connect_0.1.0.zip --repo user_default --enable
 ```
 
