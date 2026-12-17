@@ -139,7 +139,7 @@ If more than one healthy Blender instance is running, the server **fails closed*
 uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
 ```
 
-Then pin the target instance by full instance ID via CLI argument (`--blender-instance <id>`) or environment variable (`BLENDER_MCP_INSTANCE=<id>`). Once selected, the server stays pinned to that instance and will not silently switch if it exits.
+Then pin the target instance by full instance ID via CLI argument (`--blender-instance <id>`) or environment variable (`BLENDER_MCP_INSTANCE=<id>`). Once selected, the server stays pinned to that instance and will not silently switch if it exits. After a Blender restart, the agent reconnects with the `list_blender_instances` and `select_blender_instance` tools; the MCP server does not need a restart.
 
 ### Headless / Background Mode
 
@@ -160,9 +160,9 @@ To connect to an official Blender Lab MCP add-on or a fixed-port bridge, set `BL
 | `Online access must be enabled in the system preferences` | Enable **Edit → Preferences → System → Network → Allow Online Access** (or pass `--online-mode` in CLI/headless mode). |
 | `No Blender MCP Connect instance was found` | Ensure Blender is running, **MCP Connect** is enabled, and the bridge server is started in the add-on preferences. |
 | `Multiple healthy Blender instances were found` | Close extra Blender instances or set `BLENDER_MCP_INSTANCE=<full instance id>` from `--list-instances`. |
-| `The selected Blender instance is no longer reachable` | The pinned Blender process closed. Restart the MCP server or re-select an active instance. |
+| `The selected Blender instance is no longer reachable` | The pinned Blender process closed or restarted. Ask the agent to call `list_blender_instances` and `select_blender_instance`; the error lists the running instances. |
 | `Execution outcome is unknown. The request was not retried.` | Connection dropped after transmission started. Inspect Blender before manually retrying any destructive operation. |
-| `stale` shown in `--list-instances` | Leftover descriptor from a crashed Blender process. Harmless and automatically ignored. |
+| `stale` shown in `--list-instances` | A descriptor whose process is alive but whose bridge does not answer. Descriptors of exited processes are deleted automatically. |
 | `Protocol version mismatch` | Upgrade both the Blender Extension ZIP and the pinned `blender-mcp-connect` version in your MCP config. |
 
 ---
@@ -344,9 +344,9 @@ blender --background scene.blend --online-mode --command blender_mcp
 | `Online access must be enabled in the system preferences` | 在 Blender 中开启 **编辑 → 偏好设置 → 系统 → 网络 → 允许在线访问**（命令行/后台模式需加 `--online-mode`）。 |
 | `No Blender MCP Connect instance was found` | 确认 Blender 已启动、**MCP Connect** 已启用且桥接服务处于运行状态。 |
 | `Multiple healthy Blender instances were found` | 关闭多余的 Blender 实例，或通过 `--list-instances` 获取完整 ID 并设置 `BLENDER_MCP_INSTANCE`。 |
-| `The selected Blender instance is no longer reachable` | 已锁定的 Blender 进程已退出，请重启 MCP Server 或重新选择实例。 |
+| `The selected Blender instance is no longer reachable` | 已锁定的 Blender 进程已退出或重启。让 Agent 调用 `list_blender_instances` 和 `select_blender_instance` 重新绑定即可，无需重启 MCP Server；报错中已列出正在运行的实例。 |
 | `Execution outcome is unknown. The request was not retried.` | 请求开始发送后连接中断，系统已禁止自动重试。请先在 Blender 中确认执行状态再决定是否手动重试。 |
-| `--list-instances` 显示 `stale` | 之前异常退出的 Blender 残留的描述符文件，会被自动忽略，不影响使用。 |
+| `--list-instances` 显示 `stale` | 进程仍在但桥接服务无响应的描述符。已退出进程的描述符会被自动删除。 |
 | `Protocol version mismatch` | 插件版本与 MCP Server 版本不匹配，请同步升级扩展 ZIP 与配置中的版本号。 |
 
 ## 安全提示

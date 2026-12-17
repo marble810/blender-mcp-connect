@@ -16,6 +16,7 @@ __all__ = (
     "PROTOCOL_VERSION",
     "discover_instances",
     "healthy_instances",
+    "is_healthy",
     "probe_instance",
     "runtime_dir",
     "select_instance",
@@ -66,6 +67,52 @@ class DiscoveredInstance(NamedTuple):
     extension_version: str
     blender_executable: str
     blend_file: str
+    #: Process ID hint (``0`` when the descriptor carries no usable PID).
+    pid: int
+    started_at: str
+
+
+def _pid_alive(pid: int) -> bool:
+    """
+    Return whether a process with *pid* exists.
+
+    Unknown or unverifiable PIDs count as alive so the authenticated probe
+    decides. Never uses ``os.kill`` on Windows: there it terminates the target.
+    """
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        process_query_limited_information = 0x1000
+        error_access_denied = 5
+        still_active = 259
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+        handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+        if not handle:
+            return bool(ctypes.get_last_error() == error_access_denied)
+        try:
+            exit_code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return bool(exit_code.value == still_active)
+        finally:
+            kernel32.CloseHandle(handle)
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def runtime_dir() -> str:
@@ -146,6 +193,10 @@ def discover_instances() -> list[DiscoveredInstance]:
     """
     Scan the runtime directory and return all syntactically valid descriptors.
 
+    Descriptors whose owning process no longer exists are deleted: Blender
+    does not remove its descriptor when it quits or crashes, and probing a
+    dead loopback port costs about 2 seconds on Windows.
+
     This performs no network access; health is determined by ``probe_instance``.
     """
     directory = runtime_dir()
@@ -162,6 +213,13 @@ def discover_instances() -> list[DiscoveredInstance]:
         data = _validate_descriptor(path)
         if data is None:
             continue
+        pid = data["pid"] if isinstance(data["pid"], int) else 0
+        if not _pid_alive(pid):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            continue
         result.append(DiscoveredInstance(
             instance_id=str(data["instanceId"]),
             host=str(data["host"]),
@@ -172,6 +230,8 @@ def discover_instances() -> list[DiscoveredInstance]:
             extension_version=str(data.get("extensionVersion", "")),
             blender_executable=str(data.get("blenderExecutable", "")),
             blend_file=str(data.get("blendFile", "")),
+            pid=pid,
+            started_at=str(data.get("startedAt", "")),
         ))
     return result
 
@@ -216,23 +276,23 @@ def probe_instance(instance: DiscoveredInstance) -> dict[str, object] | None:
     return response
 
 
+def is_healthy(instance: DiscoveredInstance) -> bool:
+    """
+    Return whether an authenticated ``hello`` probe confirms the instance identity.
+    """
+    response = probe_instance(instance)
+    if response is None or response.get("status") != "ok":
+        return False
+    result = response.get("result")
+    return isinstance(result, dict) and result.get("instanceId") == instance.instance_id
+
+
 def healthy_instances() -> list[DiscoveredInstance]:
     """
     Return descriptors whose authenticated ``hello`` probe confirms the
     expected instance identity.
     """
-    healthy: list[DiscoveredInstance] = []
-    for instance in discover_instances():
-        response = probe_instance(instance)
-        if response is None or response.get("status") != "ok":
-            continue
-        result = response.get("result")
-        if not isinstance(result, dict):
-            continue
-        if result.get("instanceId") != instance.instance_id:
-            continue
-        healthy.append(instance)
-    return healthy
+    return [instance for instance in discover_instances() if is_healthy(instance)]
 
 
 def select_instance(instance_id: str) -> DiscoveredInstance | None:
@@ -244,11 +304,5 @@ def select_instance(instance_id: str) -> DiscoveredInstance | None:
     for instance in discover_instances():
         if instance.instance_id != instance_id:
             continue
-        response = probe_instance(instance)
-        if response is None or response.get("status") != "ok":
-            return None
-        result = response.get("result")
-        if isinstance(result, dict) and result.get("instanceId") == instance_id:
-            return instance
-        return None
+        return instance if is_healthy(instance) else None
     return None

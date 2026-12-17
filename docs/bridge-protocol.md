@@ -43,8 +43,11 @@ authenticates with a per-instance token, then relays tool requests.
 3. Descriptor write failure rolls back startup: socket is closed.
 4. On stop/unregister/normal exit the extension deletes **only its own**
    descriptor (matched by instanceId).
-5. Crashes leave stale descriptors; the MCP server treats PID/timestamps as
-   hints only and validates identity via the authenticated `hello` handshake.
+5. Crashes, and quitting Blender without stopping the bridge, leave stale
+   descriptors. The MCP server never trusts the PID or timestamps to confirm
+   identity; it validates identity via the authenticated `hello` handshake.
+   A PID that no longer exists is authoritative proof of staleness, so the
+   MCP server deletes that descriptor (see 4.1).
 
 ### 2.4 Security rules
 
@@ -122,18 +125,21 @@ Automatic discovery must never use legacy mode.
 
 Resolution precedence (highest first):
 
-1. `--blender-instance <full-instance-id>`
-2. `BLENDER_MCP_INSTANCE`
+1. Instance chosen at runtime with the `select_blender_instance` tool
+2. `--blender-instance <full-instance-id>` / `BLENDER_MCP_INSTANCE`
 3. `BLENDER_MCP_HOST` / `BLENDER_MCP_PORT` (legacy explicit mode)
 4. Automatic descriptor scan
 
 ### 4.1 Scan & probe
 
 - Scan runtime directory, validate schema (size, regular file, fields).
-- Probe each candidate with `hello` (short timeout, e.g. 2 s).
-- A probe failure or identity mismatch rejects the candidate; the stale
-  descriptor is left in place (removed later only after age threshold +
-  authoritative failure).
+- Delete descriptors whose `pid` names no running process, before any
+  network access. On Windows a connect to a closed loopback port takes about
+  2 s, so leftover descriptors would otherwise slow every scan. An unknown or
+  unverifiable PID counts as alive.
+- Probe each remaining candidate with `hello` (short timeout, e.g. 2 s).
+- A probe failure or identity mismatch rejects the candidate; its descriptor
+  is left in place (the PID is alive, so the file may still be in use).
 
 ### 4.2 Selection
 
@@ -141,13 +147,19 @@ Resolution precedence (highest first):
 |---|---|
 | 0 | Actionable error: install/enable the Extension and start its bridge. |
 | 1 | Select it, pin `instanceId` for the MCP server lifetime. |
-| >1 | Fail closed: list short IDs, Blender versions, PIDs, blend-file basenames. Require explicit `--blender-instance` / `BLENDER_MCP_INSTANCE`. |
+| >1 | Fail closed: list instance IDs, Blender versions, PIDs, blend-file basenames. Require explicit selection (`select_blender_instance`, `--blender-instance`, or `BLENDER_MCP_INSTANCE`). |
 
 ### 4.3 Session affinity
 
 - After selection, reconnect only to the same `instanceId`.
-- If the selected instance exits, do **not** silently switch; require
-  explicit reselection or MCP server restart.
+- If the selected instance exits (for example Blender restarts with a new
+  `instanceId`), do **not** silently switch. The tool error lists the running
+  instances and tells the agent to call `list_blender_instances` and
+  `select_blender_instance`. The MCP server process keeps running.
+- `select_blender_instance` accepts a full instance ID or a prefix matching
+  exactly one healthy instance, and overrides `BLENDER_MCP_INSTANCE` for the
+  rest of the MCP server lifetime. In legacy mode it switches to the
+  authenticated protocol for the chosen instance.
 - The MCP server initializes lazily: startup works before Blender runs.
 
 ## 5. No-replay request semantics

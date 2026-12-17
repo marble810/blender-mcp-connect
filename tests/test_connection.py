@@ -16,6 +16,7 @@ __all__ = ()
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -140,7 +141,10 @@ class _DescriptorEnv:
                 os.environ[key] = value
         self._tmp.cleanup()
 
-    def write_descriptor(self, bridge: FakeBridge, *, pid: int = 9999) -> None:
+    def write_descriptor(self, bridge: FakeBridge, *, pid: int | None = None) -> None:
+        # Real descriptors carry the live Blender PID; dead PIDs are pruned.
+        if pid is None:
+            pid = os.getpid()
         os.makedirs(instance_discovery.runtime_dir(), exist_ok=True)
         path = os.path.join(instance_discovery.runtime_dir(), bridge.instance_id + ".json")
         with open(path, "w", encoding="utf-8") as fh:
@@ -166,6 +170,7 @@ class TestDiscovery(unittest.TestCase):
         self._bridges: list[FakeBridge] = []
         # Reset session affinity between tests.
         connection._selected_instance = None  # type: ignore[attr-defined]
+        connection._rebound_instance_id = None  # type: ignore[attr-defined]
 
     def tearDown(self) -> None:
         for bridge in self._bridges:
@@ -310,8 +315,163 @@ class TestDiscovery(unittest.TestCase):
         self._env.write_descriptor(b)
         with self.assertRaises(ConnectionError) as ctx:
             connection.resolve_endpoint()
-        self.assertIn("no longer reachable", str(ctx.exception))
+        message = str(ctx.exception)
+        self.assertIn("no longer reachable", message)
+        self.assertIn(a.instance_id, message)
+        # The error names the replacement and how to rebind, not a restart.
+        self.assertIn(b.instance_id, message)
+        self.assertIn("select_blender_instance", message)
+        self.assertNotIn("Restart the MCP server", message)
+        self.assertTrue(all(r["type"] == "hello" for r in b.requests))
+
+    def test_rebind_after_blender_restart(self) -> None:
+        a = self._bridge("12121212-1212-1212-1212-121212121212")
+        self._env.write_descriptor(a)
+        self.assertEqual(connection.send_code("1", strict_json=True)["status"], "ok")
+
+        a.close()
+        b = self._bridge("34343434-3434-3434-3434-343434343434")
+        self._env.write_descriptor(b)
+        with self.assertRaises(ConnectionError):
+            connection.send_code("2", strict_json=True)
+
+        selected = connection.select_instance("34343434")
+        self.assertEqual(selected.instance_id, b.instance_id)
+        self.assertEqual(connection.selected_instance_id(), b.instance_id)
+        response = connection.send_code("3", strict_json=True)
+        self.assertEqual(response["status"], "ok")
+        self.assertEqual(b.requests[-1]["code"], "3")
+
+    def test_rebind_overrides_env_instance(self) -> None:
+        a = self._bridge("56565656-5656-5656-5656-565656565656")
+        b = self._bridge("78787878-7878-7878-7878-787878787878")
+        self._env.write_descriptor(a)
+        self._env.write_descriptor(b)
+        os.environ["BLENDER_MCP_INSTANCE"] = a.instance_id
+        self.assertEqual(connection.resolve_endpoint()["port"], a.port)
+
+        connection.select_instance(b.instance_id)
+        self.assertEqual(connection.resolve_endpoint()["port"], b.port)
+
+    def test_rebound_instance_exit_is_not_replaced(self) -> None:
+        a = self._bridge("90909090-9090-9090-9090-909090909090")
+        self._env.write_descriptor(a)
+        connection.select_instance(a.instance_id)
+
+        a.close()
+        b = self._bridge("abababab-abab-abab-abab-abababababab")
+        self._env.write_descriptor(b)
+        with self.assertRaises(ConnectionError) as ctx:
+            connection.resolve_endpoint()
         self.assertIn(a.instance_id, str(ctx.exception))
+        self.assertIn(b.instance_id, str(ctx.exception))
+        self.assertIn("select_blender_instance", str(ctx.exception))
+
+    def test_select_unknown_instance_keeps_current(self) -> None:
+        a = self._bridge("cdcdcdcd-cdcd-cdcd-cdcd-cdcdcdcdcdcd")
+        self._env.write_descriptor(a)
+        connection.resolve_endpoint()
+
+        with self.assertRaises(ConnectionError) as ctx:
+            connection.select_instance("ffffffff")
+        self.assertIn("matches no healthy", str(ctx.exception))
+        self.assertIn(a.instance_id, str(ctx.exception))
+        self.assertEqual(connection.selected_instance_id(), a.instance_id)
+
+    def test_select_ambiguous_prefix_rejected(self) -> None:
+        a = self._bridge("efef0000-0000-0000-0000-000000000000")
+        b = self._bridge("efef1111-1111-1111-1111-111111111111")
+        self._env.write_descriptor(a)
+        self._env.write_descriptor(b)
+        with self.assertRaises(ConnectionError) as ctx:
+            connection.select_instance("efef")
+        self.assertIn("matches several", str(ctx.exception))
+        self.assertIsNone(connection.selected_instance_id())
+
+    def test_dead_pid_descriptor_pruned(self) -> None:
+        live = self._bridge("13131313-1313-1313-1313-131313131313")
+        dead = self._bridge("24242424-2424-2424-2424-242424242424")
+        self._env.write_descriptor(live)
+        exited = subprocess.Popen([sys.executable, "-c", "pass"])
+        exited.wait()
+        self._env.write_descriptor(dead, pid=exited.pid)
+        dead_path = os.path.join(instance_discovery.runtime_dir(), dead.instance_id + ".json")
+
+        discovered = instance_discovery.discover_instances()
+        self.assertEqual([d.instance_id for d in discovered], [live.instance_id])
+        self.assertFalse(os.path.exists(dead_path))
+        # Never probed: pruning happens before any network access.
+        self.assertEqual(dead.requests, [])
+
+
+class TestRebindOverMCP(unittest.TestCase):
+    """
+    The agent recovers from a Blender restart through MCP tools alone,
+    without restarting the MCP server process.
+    """
+
+    def setUp(self) -> None:
+        self._env = _DescriptorEnv(self)
+        self._bridges: list[FakeBridge] = []
+
+    def tearDown(self) -> None:
+        for bridge in self._bridges:
+            bridge.close()
+        self._env.cleanup()
+
+    def _bridge(self, instance_id: str) -> FakeBridge:
+        bridge = FakeBridge(instance_id, "t" * 64)
+        self._bridges.append(bridge)
+        return bridge
+
+    def test_blender_restart_rebind_via_tools(self) -> None:
+        import asyncio
+
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        old = self._bridge("01010101-0101-0101-0101-010101010101")
+        self._env.write_descriptor(old)
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = _MCP_DIR
+        params = StdioServerParameters(command=sys.executable, args=["-m", "blmcp"], env=env)
+
+        async def _run() -> None:
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+
+                    first = await session.call_tool("execute_blender_code", {"code": "a"})
+                    self.assertFalse(first.isError)
+
+                    # Blender restarts: new process, new instance ID.
+                    old.close()
+                    new = self._bridge("02020202-0202-0202-0202-020202020202")
+                    self._env.write_descriptor(new)
+
+                    failed = await session.call_tool("execute_blender_code", {"code": "b"})
+                    self.assertTrue(failed.isError)
+                    text = failed.content[0].text  # type: ignore[union-attr]
+                    self.assertIn("no longer reachable", text)
+                    self.assertIn(new.instance_id, text)
+                    self.assertIn("select_blender_instance", text)
+
+                    listed = await session.call_tool("list_blender_instances", {})
+                    self.assertFalse(listed.isError)
+                    listing = listed.structuredContent or {}
+                    ids = [i["instance_id"] for i in listing["instances"]]  # type: ignore[index]
+                    self.assertEqual(ids, [new.instance_id])
+
+                    selected = await session.call_tool("select_blender_instance", {"instance_id": new.instance_id})
+                    self.assertFalse(selected.isError)
+                    self.assertEqual((selected.structuredContent or {})["previous_instance_id"], old.instance_id)
+
+                    again = await session.call_tool("execute_blender_code", {"code": "c"})
+                    self.assertFalse(again.isError)
+                    self.assertEqual(new.requests[-1]["code"], "c")
+
+        asyncio.run(_run())
 
 
 class TestNoReplay(unittest.TestCase):

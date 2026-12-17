@@ -26,6 +26,42 @@ _REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # BEGIN: EXPECTED_TOOLS
 EXPECTED_TOOLS = [
     {
+        "name": "list_blender_instances",
+        "description": "\n"
+        "List the running Blender instances this server can connect to.\n"
+        "\n"
+        "Use this when a tool reports that the selected Blender instance is no\n"
+        "longer reachable (for example after Blender was restarted), then call\n"
+        "``select_blender_instance``.\n",
+        "inputSchema": {
+            "properties": {},
+            "title": "list_blender_instancesArguments",
+            "type": "object"
+        }
+    },
+    {
+        "name": "select_blender_instance",
+        "description": "\n"
+        "Connect all following Blender tool calls to the given running instance.\n"
+        "\n"
+        "Accepts a full instance ID or a unique prefix of one, as listed by\n"
+        "``list_blender_instances``. Ask the user first when several instances\n"
+        "are running and it is unclear which one they mean.\n",
+        "inputSchema": {
+            "properties": {
+                "instance_id": {
+                    "title": "Instance Id",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "instance_id"
+            ],
+            "title": "select_blender_instanceArguments",
+            "type": "object"
+        }
+    },
+    {
         "name": "execute_blender_code",
         "description": "\n"
         "Execute Python code in the connected Blender instance.\n"

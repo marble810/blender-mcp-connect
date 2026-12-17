@@ -44,13 +44,7 @@ def _list_instances() -> int:
         print("Runtime dir: {:s}".format(instance_discovery.runtime_dir()))
         return 0
     for instance in instances:
-        healthy = instance_discovery.probe_instance(instance)
-        ok = (
-            healthy is not None
-            and healthy.get("status") == "ok"
-            and isinstance(healthy.get("result"), dict)
-            and healthy["result"].get("instanceId") == instance.instance_id
-        )
+        ok = instance_discovery.is_healthy(instance)
         print("{:s}  {:s}  Blender {:s}  {:s}  {}".format(
             instance.instance_id,
             "ok" if ok else "stale",
