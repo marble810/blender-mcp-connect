@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.4",
   "name": "Blender MCP Connect",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Natural language interface with the Python API and documentation (unofficial downstream of Blender Lab MCP)",
   "long_description": "Blender MCP Connect offers a natural language interface with Blender's Python API, improving access to documentation, and allowing users to explore and understand complex setups.\n\nAn add-on is required to use the MCP Server, please follow the instructions in the repository README.",
   "author": {
@@ -18,7 +18,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "blender-mcp-connect==0.1.0",
+        "blender-mcp-connect==0.2.0",
         "blender-mcp-connect"
       ]
     }

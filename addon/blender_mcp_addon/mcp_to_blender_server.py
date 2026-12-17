@@ -51,7 +51,7 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 0
 
 #: Extension version, kept in sync with ``blender_manifest.toml``.
-EXTENSION_VERSION = "0.1.0"
+EXTENSION_VERSION = "0.2.0"
 
 # Seconds between main-thread timer ticks.
 TIMER_INTERVAL_ACTIVE = 0.05

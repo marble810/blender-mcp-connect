@@ -64,7 +64,7 @@ If you are using an AI coding agent (Claude Code, Cursor, Codex, etc.) to set up
 
 **GUI (recommended):**
 
-1. Download [**`blender_mcp_connect_0.1.0.zip`**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip) from [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases) *(optional: verify its SHA-256 against `SHA256SUMS.txt` on the release page)*.
+1. Download [**`blender_mcp_connect_0.2.0.zip`**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip) from [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases) *(optional: verify its SHA-256 against `SHA256SUMS.txt` on the release page)*.
 2. In Blender, open **Edit → Preferences → Get Extensions → Install from Disk…** and select the downloaded ZIP.
 3. Enable **MCP Connect**. The bridge server auto-starts on an OS-assigned loopback port (`127.0.0.1:<port>`) and writes a per-instance descriptor for automatic discovery.
 
@@ -73,7 +73,7 @@ If you are using an AI coding agent (Claude Code, Cursor, Codex, etc.) to set up
 
 ```bash
 blender --background --online-mode \
-  --command extension install-file blender_mcp_connect_0.1.0.zip --repo user_default --enable
+  --command extension install-file blender_mcp_connect_0.2.0.zip --repo user_default --enable
 ```
 
 Verify the extension is installed:
@@ -86,7 +86,7 @@ blender --background --command extension list | grep blender_mcp_connect
 
 ### Step 2: Configure Your MCP Client
 
-Add the following entry to your MCP client configuration (pin the version with `==0.1.0`; first run downloads the package via `uvx`):
+Add the following entry to your MCP client configuration (pin the version with `==0.2.0`; first run downloads the package via `uvx`):
 
 ```json
 {
@@ -95,7 +95,7 @@ Add the following entry to your MCP client configuration (pin the version with `
       "command": "uvx",
       "args": [
         "--from",
-        "blender-mcp-connect==0.1.0",
+        "blender-mcp-connect==0.2.0",
         "blender-mcp-connect"
       ]
     }
@@ -109,7 +109,7 @@ No repository clone, no server script path, no bridge port, and no `BLENDER_PATH
 
 | Client | Configuration |
 |---|---|
-| **Claude Code** | Run `claude mcp add blender -- uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect`, or edit `.mcp.json` / `~/.claude.json` |
+| **Claude Code** | Run `claude mcp add blender -- uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect`, or edit `.mcp.json` / `~/.claude.json` |
 | **Claude Desktop** | `claude_desktop_config.json` — macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\` |
 | **Cursor** | `.cursor/mcp.json` (project) or Cursor MCP Settings (user) |
 | **Other MCP clients** | Add the JSON snippet above to your client's `mcp.json` (Streamable HTTP is also supported via `--transport http` for clients such as [Llama.cpp](https://projects.blender.org/lab/blender_mcp/wiki/Llama.cpp)) |
@@ -120,7 +120,7 @@ No repository clone, no server script path, no bridge port, and no `BLENDER_PATH
 2. Run the diagnostic check in a terminal:
 
 ```bash
-uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
+uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect --list-instances
 ```
 
 You should see one instance with `ok` status, its Blender version, open `.blend` filename, and loopback endpoint.
@@ -136,7 +136,7 @@ You should see one instance with `ok` status, its Blender version, open `.blend`
 If more than one healthy Blender instance is running, the server **fails closed** instead of guessing. List available instances first:
 
 ```bash
-uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
+uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect --list-instances
 ```
 
 Then pin the target instance by full instance ID via CLI argument (`--blender-instance <id>`) or environment variable (`BLENDER_MCP_INSTANCE=<id>`). Once selected, the server stays pinned to that instance and will not silently switch if it exits. After a Blender restart, the agent reconnects with the `list_blender_instances` and `select_blender_instance` tools; the MCP server does not need a restart.
@@ -250,7 +250,7 @@ MCP Client  ⇐ MCP/stdio (or HTTP) ⇒  blender-mcp-connect  ⇐ Authenticated 
 
 **图形界面安装（推荐）：**
 
-1. 前往 [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases) 下载 [**`blender_mcp_connect_0.1.0.zip`**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip)（可选：对照发布页的 `SHA256SUMS.txt` 校验哈希）。
+1. 前往 [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases) 下载 [**`blender_mcp_connect_0.2.0.zip`**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip)（可选：对照发布页的 `SHA256SUMS.txt` 校验哈希）。
 2. 在 Blender 中打开 **编辑 → 偏好设置 → 获取扩展 → 从磁盘安装…**，选择下载的 ZIP。
 3. 启用 **MCP Connect** 插件。桥接服务会自动在系统分配的回环端口（`127.0.0.1:<port>`）启动，并写入实例描述符供自动发现。
 
@@ -259,7 +259,7 @@ MCP Client  ⇐ MCP/stdio (or HTTP) ⇒  blender-mcp-connect  ⇐ Authenticated 
 
 ```bash
 blender --background --online-mode \
-  --command extension install-file blender_mcp_connect_0.1.0.zip --repo user_default --enable
+  --command extension install-file blender_mcp_connect_0.2.0.zip --repo user_default --enable
 ```
 
 验证扩展是否已安装：
@@ -272,7 +272,7 @@ blender --background --command extension list | grep blender_mcp_connect
 
 ### 第二步：配置 MCP 客户端
 
-将以下配置加入你的 MCP 客户端（建议锁定版本 `==0.1.0`，首次运行会由 `uvx` 自动下载包）：
+将以下配置加入你的 MCP 客户端（建议锁定版本 `==0.2.0`，首次运行会由 `uvx` 自动下载包）：
 
 ```json
 {
@@ -281,7 +281,7 @@ blender --background --command extension list | grep blender_mcp_connect
       "command": "uvx",
       "args": [
         "--from",
-        "blender-mcp-connect==0.1.0",
+        "blender-mcp-connect==0.2.0",
         "blender-mcp-connect"
       ]
     }
@@ -295,7 +295,7 @@ blender --background --command extension list | grep blender_mcp_connect
 
 | 客户端 | 配置方式 / 文件路径 |
 |---|---|
-| **Claude Code** | 运行 `claude mcp add blender -- uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect`，或编辑 `.mcp.json` / `~/.claude.json` |
+| **Claude Code** | 运行 `claude mcp add blender -- uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect`，或编辑 `.mcp.json` / `~/.claude.json` |
 | **Claude Desktop** | `claude_desktop_config.json`（macOS：`~/Library/Application Support/Claude/`，Windows：`%APPDATA%\Claude\`） |
 | **Cursor** | `.cursor/mcp.json`（项目级）或 Cursor MCP 设置（用户级） |
 | **其他 MCP 客户端** | 将上述 JSON 写入对应 `mcp.json`（也支持 `--transport http` 以对接 [Llama.cpp](https://projects.blender.org/lab/blender_mcp/wiki/Llama.cpp) 等客户端） |
@@ -306,7 +306,7 @@ blender --background --command extension list | grep blender_mcp_connect
 2. 在终端运行诊断命令：
 
 ```bash
-uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
+uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect --list-instances
 ```
 
 正常情况下会输出一条状态为 `ok` 的实例记录，包含 Blender 版本、当前 `.blend` 文件名与回环地址。
@@ -320,7 +320,7 @@ uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
 当同时运行多个健康的 Blender 实例时，服务会**主动拒绝猜测**。请先查看实例列表：
 
 ```bash
-uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect --list-instances
+uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect --list-instances
 ```
 
 然后通过命令行参数 `--blender-instance <完整实例ID>` 或环境变量 `BLENDER_MCP_INSTANCE=<完整实例ID>` 指定目标实例。会话建立后会锁定该实例，即使目标 Blender 退出也不会静默切换到其他项目。

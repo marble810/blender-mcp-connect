@@ -17,7 +17,7 @@ It requires an add-on in Blender for this to work:
 
 ### Add-on
 
-* Download [**blender_mcp_connect_0.1.0.zip**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip)
+* Download [**blender_mcp_connect_0.2.0.zip**](https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip)
   from the [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases)
   page.
 * In Blender 5.1+ use **Edit → Preferences → Get Extensions → Install from Disk…**
@@ -37,7 +37,7 @@ It requires an add-on in Blender for this to work:
       "command": "uvx",
       "args": [
         "--from",
-        "blender-mcp-connect==0.1.0",
+        "blender-mcp-connect==0.2.0",
         "blender-mcp-connect"
       ]
     }
