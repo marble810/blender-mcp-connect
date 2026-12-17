@@ -50,7 +50,7 @@ extension installs into that specific Blender instance's user configuration.
 Latest release:
 
 ```text
-https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip
+https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip
 ```
 
 Use the [GitHub Releases](https://github.com/marble810/blender-mcp-connect/releases)
@@ -59,11 +59,11 @@ page for newer versions and the matching `SHA256SUMS.txt`.
 ```bash
 # Linux/macOS
 curl -fL -o blender_mcp_connect.zip \
-  https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip
+  https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip
 
 # Windows PowerShell
 Invoke-WebRequest -OutFile blender_mcp_connect.zip `
-  https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.1.0/blender_mcp_connect_0.1.0.zip
+  https://github.com/marble810/blender-mcp-connect/releases/download/connect-v0.2.0/blender_mcp_connect_0.2.0.zip
 ```
 
 Verify the SHA-256 against `SHA256SUMS.txt` from the release. If the user
@@ -116,7 +116,7 @@ Universal entry (no server path, no bridge port, no `BLENDER_PATH`):
       "command": "uvx",
       "args": [
         "--from",
-        "blender-mcp-connect==0.1.0",
+        "blender-mcp-connect==0.2.0",
         "blender-mcp-connect"
       ]
     }
@@ -129,11 +129,11 @@ Client-specific locations:
 | Client | File |
 |---|---|
 | Claude Desktop | `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`) |
-| Claude Code | `.mcp.json` (project) or `~/.claude.json` (user); or `claude mcp add blender -- uvx --from blender-mcp-connect==0.1.0 blender-mcp-connect` |
+| Claude Code | `.mcp.json` (project) or `~/.claude.json` (user); or `claude mcp add blender -- uvx --from blender-mcp-connect==0.2.0 blender-mcp-connect` |
 | Cursor | `.cursor/mcp.json` (project) or user MCP settings |
 
 First run downloads the server via `uvx` (requires network). Pin the exact
-version (`==0.1.0`) in the config; do not use an unpinned `uvx` invocation.
+version (`==0.2.0`) in the config; do not use an unpinned `uvx` invocation.
 
 ---
 

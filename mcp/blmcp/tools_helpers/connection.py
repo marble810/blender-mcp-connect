@@ -9,7 +9,8 @@ Used by MCP "tools" that send-code to the Blender add-on.
 
 Endpoint resolution precedence (see ``docs/bridge-protocol.md``):
 
-1. ``BLENDER_MCP_INSTANCE`` (explicit instance selection).
+1. Explicit instance selection: ``select_instance`` (the
+   `select_blender_instance` tool), then ``BLENDER_MCP_INSTANCE``.
 2. Explicit ``BLENDER_MCP_HOST`` / ``BLENDER_MCP_PORT`` (legacy mode).
 3. Automatic descriptor discovery.
 
@@ -21,6 +22,8 @@ may be unknown and the request is never blindly replayed.
 __all__ = (
     "get_connection_params",
     "resolve_endpoint",
+    "select_instance",
+    "selected_instance_id",
     "send_code",
 )
 
@@ -38,14 +41,23 @@ _DEFAULT_PORT = 19876
 _TIMEOUT = 300.0
 _RECV_BUFFER_SIZE = 65536
 
-# Session affinity: the selected healthy instance, pinned for the lifetime
-# of this MCP server process.
+# Session affinity: the selected healthy instance.
 _selected_instance: instance_discovery.DiscoveredInstance | None = None
+
+# Instance ID chosen with ``select_instance`` (the `select_blender_instance`
+# tool). Takes precedence over ``BLENDER_MCP_INSTANCE``.
+_rebound_instance_id: str | None = None
 
 # Distinguish post-send failures from pre-send failures so callers can
 # present an accurate "outcome unknown" diagnostic.
 _OUTCOME_UNKNOWN_MESSAGE = (
     "Execution outcome is unknown. The request was not retried."
+)
+
+_REBIND_HINT = (
+    "Call the `list_blender_instances` tool to see running instances, then "
+    "`select_blender_instance` with an instance ID to reconnect. "
+    "No MCP server restart is needed."
 )
 
 
@@ -60,6 +72,37 @@ def get_connection_params() -> tuple[str, int]:
     return resolved["host"], resolved["port"]
 
 
+def selected_instance_id() -> str | None:
+    """
+    Return the ID of the instance requests currently go to, or ``None``.
+    """
+    return _selected_instance.instance_id if _selected_instance is not None else None
+
+
+def select_instance(instance_id: str) -> instance_discovery.DiscoveredInstance:
+    """
+    Bind all following requests to the healthy instance *instance_id*.
+
+    Accepts a full instance ID or a prefix that matches exactly one healthy
+    instance. Raises ``ConnectionError`` when no single healthy instance matches.
+    """
+    global _selected_instance, _rebound_instance_id
+
+    wanted = instance_id.strip().lower()
+    healthy = instance_discovery.healthy_instances()
+    matches = [instance for instance in healthy if instance.instance_id == wanted]
+    if not matches and wanted:
+        matches = [instance for instance in healthy if instance.instance_id.startswith(wanted)]
+    if len(matches) != 1:
+        problem = "matches several healthy instances" if matches else "matches no healthy Blender instance"
+        raise ConnectionError(
+            "Instance ID {!r} {:s}.\n{:s}".format(instance_id, problem, _format_candidates(healthy))
+        )
+    _selected_instance = matches[0]
+    _rebound_instance_id = matches[0].instance_id
+    return matches[0]
+
+
 def resolve_endpoint() -> dict[str, object]:
     """
     Resolve the bridge endpoint according to the documented precedence.
@@ -69,14 +112,16 @@ def resolve_endpoint() -> dict[str, object]:
     """
     global _selected_instance
 
-    # 1. Explicit instance selection (env; `--blender-instance` sets this).
-    explicit_id = os.environ.get("BLENDER_MCP_INSTANCE")
+    # 1. Explicit instance selection: the `select_blender_instance` tool, then
+    #    the env (`--blender-instance` sets this).
+    explicit_id = _rebound_instance_id or os.environ.get("BLENDER_MCP_INSTANCE")
     if explicit_id:
         instance = instance_discovery.select_instance(explicit_id)
         if instance is None:
             raise ConnectionError(
-                "No healthy Blender instance with ID {!r} was found. "
-                "Start/enable the MCP Connect extension in Blender first.".format(explicit_id)
+                "The selected Blender instance ({:s}) is not running or not reachable. "
+                "It may have been restarted.\n{:s}".format(
+                    explicit_id, _format_candidates(instance_discovery.healthy_instances()))
             )
         _selected_instance = instance
         return {
@@ -93,14 +138,7 @@ def resolve_endpoint() -> dict[str, object]:
         # the authenticated protocol; otherwise stay in legacy mode.
         for instance in instance_discovery.discover_instances():
             if instance.host == host and instance.port == port:
-                response = instance_discovery.probe_instance(instance)
-                result = response.get("result") if isinstance(response, dict) else None
-                if (
-                    response is not None
-                    and response.get("status") == "ok"
-                    and isinstance(result, dict)
-                    and result.get("instanceId") == instance.instance_id
-                ):
+                if instance_discovery.is_healthy(instance):
                     _selected_instance = instance
                     return {
                         "host": instance.host,
@@ -113,14 +151,7 @@ def resolve_endpoint() -> dict[str, object]:
 
     # 3. Automatic discovery with session affinity.
     if _selected_instance is not None:
-        response = instance_discovery.probe_instance(_selected_instance)
-        result = response.get("result") if isinstance(response, dict) else None
-        if (
-            response is not None
-            and response.get("status") == "ok"
-            and isinstance(result, dict)
-            and result.get("instanceId") == _selected_instance.instance_id
-        ):
+        if instance_discovery.is_healthy(_selected_instance):
             return {
                 "host": _selected_instance.host,
                 "port": _selected_instance.port,
@@ -129,8 +160,8 @@ def resolve_endpoint() -> dict[str, object]:
         # The pinned instance is gone. Never silently switch to another.
         raise ConnectionError(
             "The selected Blender instance ({:s}) is no longer reachable. "
-            "Restart the MCP server or set BLENDER_MCP_INSTANCE to "
-            "re-select an instance.".format(_selected_instance.instance_id)
+            "Blender was probably closed or restarted.\n{:s}".format(
+                _selected_instance.instance_id, _format_candidates(instance_discovery.healthy_instances()))
         )
 
     healthy = instance_discovery.healthy_instances()
@@ -149,31 +180,30 @@ def resolve_endpoint() -> dict[str, object]:
         }
 
     # Multiple healthy instances: fail closed, never guess.
-    lines = [
-        "Multiple healthy Blender instances were found; refusing to guess. "
-        "Set BLENDER_MCP_INSTANCE to one of:",
-    ]
+    raise ConnectionError(
+        "Multiple healthy Blender instances were found; refusing to guess.\n" + _format_candidates(healthy)
+    )
+
+
+def _format_candidates(healthy: list[instance_discovery.DiscoveredInstance]) -> str:
+    """Describe the healthy instances and how to bind to one."""
+    if not healthy:
+        return (
+            "No running Blender MCP Connect instance was found. Start Blender "
+            "with the MCP Connect extension bridge running. " + _REBIND_HINT
+        )
+    lines = ["Running instances:"]
     for instance in healthy:
         lines.append(
             "  {:s}  Blender {:s}  {:s}  PID {:d}".format(
                 instance.instance_id,
                 instance.blender_version or "?",
                 os.path.basename(instance.blend_file) if instance.blend_file else "(no file)",
-                _descriptor_pid(instance),
+                instance.pid,
             )
         )
-    raise ConnectionError("\n".join(lines))
-
-
-def _descriptor_pid(instance: instance_discovery.DiscoveredInstance) -> int:
-    """Read the PID hint from the descriptor (hint only, never authoritative)."""
-    try:
-        with open(instance.descriptor_path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return 0
-    pid = data.get("pid")
-    return pid if isinstance(pid, int) else 0
+    lines.append(_REBIND_HINT)
+    return "\n".join(lines)
 
 
 def _legacy_params() -> tuple[str, int] | None:

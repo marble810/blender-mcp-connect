@@ -10,6 +10,12 @@ The tools exposed by the MCP server.
 
 .. BEGIN TOOL LISTING
 
+``list_blender_instances``
+   List the running Blender instances this server can connect to.
+
+``select_blender_instance``
+   Connect all following Blender tool calls to the given running instance.
+
 ``execute_blender_code``
    Execute Python code in the connected Blender instance.
 

@@ -10,6 +10,30 @@ exact upstream Blender Lab MCP baseline commit it is based on.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- `list_blender_instances` and `select_blender_instance` tools: after a
+  Blender restart the agent rebinds to the new instance without an MCP
+  server restart. The "no longer reachable" error lists running instances
+  and points to these tools.
+
+### Changed
+
+- Discovery deletes descriptors whose process has exited, so leftover
+  files no longer add about 2 s each to a scan on Windows.
+- `BLENDER_MCP_INSTANCE` is now the initial selection; an instance chosen
+  with `select_blender_instance` overrides it.
+- Extension includes the upstream fix for large responses truncated when
+  the socket send buffer fills (upstream issue #31).
+
+### Upstream Baseline
+
+- `dbbf836ad4b1025f14a2b3b504c43903f39e0b04` — "Include GPL3+ license"
+
+## [0.1.0] - 2026-08-07
+
 ### Added
 
 - Downstream foundation: `LICENSE` (GPL-3.0-or-later), `NOTICE.md`,
