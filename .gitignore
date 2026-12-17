@@ -8,3 +8,4 @@ build/
 .pi-subagents/
 dist/
 .pi/
+dist_extension/
